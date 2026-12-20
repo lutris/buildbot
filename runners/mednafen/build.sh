@@ -55,6 +55,5 @@ chmod +x bin/mednafen
 cd ..
 dest_file="${runner_name}-${version}-${arch}.tar.xz"
 tar cJf "${dest_file}" "${runner_name}"
-mkdir -p $publish_dir
-cp $dest_file $publish_dir
+publish $dest_file $publish_dir
 rm -rf "${build_dir}" "${source_dir}"

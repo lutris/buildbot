@@ -33,5 +33,5 @@ strip snes9x-gtk
 cd ${root_dir}
 dest_file="${runner_name}-${version}-${arch}.tar.gz"
 tar czf $dest_file ${runner_name}
-cp $dest_file $publish_dir
+publish $dest_file $publish_dir
 rm -rf ${build_dir} ${source_dir} ${cmake_build_dir}

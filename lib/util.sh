@@ -33,3 +33,23 @@ function install_deps {
     echo "Installing $@"
     sudo DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get install -y --yes $@
 }
+
+function publish {
+    # Copy a build artifact to the publish dir. The artifact, and any folder
+    # created on the way, get the owner of the nearest existing folder, so that
+    # builds running as root in a container don't leave root owned files on
+    # the host.
+    local artifact=$1
+    local publish_dir=$2
+    local owner_ref=$publish_dir
+    local created=()
+
+    while [ ! -e "$owner_ref" ]; do
+        created+=("$owner_ref")
+        owner_ref=$(dirname "$owner_ref")
+    done
+
+    mkdir -p "$publish_dir"
+    cp "$artifact" "$publish_dir"
+    chown --reference="$owner_ref" "${created[@]}" "${publish_dir%/}/$(basename "$artifact")"
+}

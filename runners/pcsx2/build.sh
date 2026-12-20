@@ -12,7 +12,7 @@ source_dir="${root_dir}/${runner_name}-src"
 build_dir="${root_dir}/${runner_name}-build"
 bin_dir="${root_dir}/${runner_name}"
 log_file="${root_dir}/${runner_name}.log"
-publish_dir="/builds/runners/${runner_name}"
+publish_dir="/build/artifacts/"
 arch=$(uname -m)
 version="1.6.0"
 
@@ -38,8 +38,7 @@ Package() {
     mv ${source_dir}/bin/* ${bin_dir}
     dest_file="${runner_name}-${version}-${arch}.tar.gz"
     tar czf ${dest_file} ${runner_name}
-    mkdir -p $publish_dir
-    cp $dest_file $publish_dir
+    publish $dest_file $publish_dir
 }
 
 GetSources

@@ -81,8 +81,7 @@ WRAPPER
     cd ${root_dir}
     dest_file="${runner_name}-${version}-${arch}.tar.xz"
     tar cJf ${dest_file} ${runner_name}
-    mkdir -p $publish_dir
-    cp $dest_file $publish_dir
+    publish $dest_file $publish_dir
 }
 
 Clean() {
