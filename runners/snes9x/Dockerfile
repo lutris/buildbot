@@ -1,4 +1,4 @@
-FROM registry.gitlab.steamos.cloud/proton/sniper/sdk:latest
+FROM registry.gitlab.steamos.cloud/steamrt/sniper/sdk:latest
 
 
 RUN mkdir -p /build/artifacts
