@@ -1,5 +1,7 @@
 builds
 runners/wine/wine-src
+runtime/ffmpeg/ffmpeg-src
+runtime/gstreamer/gstreamer-src
 
 # Build artifacts and output directories
 **/build/
