@@ -2,78 +2,47 @@ Lutris buildbot
 ===============
 
 This repository contains various build scripts for runners and games used by
-Lutris. The target system for these scripts is Debian 11 Bullseye (the same system
-used by the Lutris runtime).
+Lutris. The target system for these scripts is Debian 13 Trixie (the same system
+used by the Steam Linux Runtime 4 and the umu runtime).
 
-It is advised to run these scripts from within either a docker/podman container or vagrant
-VM. We have provided setup scripts for both (details below).
+It is advised to run these scripts from within a docker container. The image
+name, container name and build user are defined in lib/container.env.
 
-Option 1: docker/podman container
-----------------------------------
-    On Ubuntu: sudo apt install podman
-    On Arch:   sudo pacman -S podman
-    On Fedora: sudo dnf install podman
+Docker container
+----------------
+    On Ubuntu: sudo apt install docker.io
+    On Arch:   sudo pacman -S docker
+    On Fedora: sudo dnf install docker
+
+Build the buildbot image (only needed once):
+
+    make image
 
 Then build wine:
 
-    usage:             ./podman-winebuild.sh name winerepo branch
-    example:           ./podman-winebuild.sh lutris-GE https://github.com/GloriousEggroll/proton-wine Proton8-15
-    build name output: builds/wine-lutris-GE-Proton8-15-x86_64.tar.xz
+    usage:             ./docker-winebuild.sh name winerepo branch
+    example:           ./docker-winebuild.sh lutris-GE https://github.com/GloriousEggroll/proton-wine Proton8-15
+    build name output: builds/runners/wine/wine-lutris-GE-Proton8-15-x86_64.tar.xz
 
 Additional tools:
 
-To access the container:
+To create and start the container:
 
-    docker start buildbot
-    docker exec -it buildbot bash
+    make setup
 
-To exit the container:
+To access the container as the build user, or as root:
 
-    exit
-    docker stop buildbot
+    make shell
+    make rootshell
 
-To delete the container and view containers list:
+To stop and delete the container:
 
-    docker container rm buildbot
-    docker container list -a
+    make teardown
 
 To delete the container image and view images list:
 
-    docker rmi docker.io/gloriouseggroll/lutris_buildbot
+    docker rmi lutris-buildbot:trixie
     docker images
-----------------------------------
-
-Option 2: Vagrant VM:
-----------------------------------
-    On Ubuntu: sudo apt install vagrant vagrant-sshfs
-    On Arch:   sudo pacman -S vagrant
-               sudo vagrant plugin install vagrant-sshfs
-    On Fedora: sudo dnf install vagrant vagrant-sshfs
-
-Then build wine:
-
-    usage:        ./vagrant-winebuild.sh name winerepo branch
-    example:      ./vagrant-winebuild.sh lutris-GE https://github.com/GloriousEggroll/proton-wine Proton8-15
-    build output: builds/wine-lutris-GE-Proton8-15-x86_64.tar.xz
-
-Additional tools:
-
-To access the VM:
-
-    VAGRANT_VAGRANTFILE="$PWD"/tools/vagrant/Vagrantfile vagrant up
-    vagrant ssh
-
-To exit the VM:
-
-    exit
-    vagrant halt
-
-To delete the VM and view VM list:
-
-    vagrant destroy
-    vagrant box remove buildbot_debian
-    vagrant box list
-----------------------------------
 
 Build artifacts
 ---------------
