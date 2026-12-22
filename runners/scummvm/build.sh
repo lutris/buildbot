@@ -1,57 +1,40 @@
-#!/bin/bash
+# FluidSynth plays the MIDI music of games with the sound font ScummVM ships.
+# Debian's package pulls in JACK and libinstpatch; ScummVM mixes the audio
+# itself, so FluidSynth is built without any audio or MIDI driver.
+FLUIDSYNTH_VERSION=2.6.4
+FLUIDSYNTH_PREFIX=/usr/local
+# Its release archives lack the libraries it builds with, and its test data is huge
+FLUIDSYNTH_SUBMODULES="gcem signalsmith-audio-basics"
 
-set -e
-lib_path="../../lib/"
-source ${lib_path}path.sh
-source ${lib_path}util.sh
+git clone --quiet --depth 1 --branch "v${FLUIDSYNTH_VERSION}" https://github.com/FluidSynth/fluidsynth.git
+git -C fluidsynth submodule --quiet update --init --depth 1 $FLUIDSYNTH_SUBMODULES
+cmake -S fluidsynth -B fluidsynth-build \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX="$FLUIDSYNTH_PREFIX" \
+    -DCMAKE_INSTALL_LIBDIR=lib \
+    -Denable-jack=off \
+    -Denable-alsa=off \
+    -Denable-pulseaudio=off \
+    -Denable-pipewire=off \
+    -Denable-oss=off \
+    -Denable-sdl2=off \
+    -Denable-sdl3=off \
+    -Denable-portaudio=off \
+    -Denable-dbus=off \
+    -Denable-ladspa=off \
+    -Denable-libinstpatch=off \
+    -Denable-readline=off \
+    -Denable-systemd=off \
+    -Denable-network=off
+cmake --build fluidsynth-build
+cmake --install fluidsynth-build
+ldconfig
 
-runner_name="scummvm"
-root_dir="$(pwd)"
-source_dir="${root_dir}/${runner_name}-src"
-build_dir="${root_dir}/${runner_name}"
-publish_dir="/builds/runners/${runner_name}"
-arch="$(uname -m)"
-version="2.7.1"
+src_archive="scummvm-${RUNNER_VERSION}.tar.gz"
+wget --no-verbose -O "$src_archive" "https://github.com/scummvm/scummvm/archive/refs/tags/v${RUNNER_VERSION}.tar.gz"
+tar xzf "$src_archive"
 
-
-InstallDependencies() {
-    install_deps libgl1-mesa-dev \
-        libglu1-mesa-dev libpng-dev libpng++-dev \
-        libpulse-dev libsdl2-dev libsoundtouch-dev libx11-dev \
-        zlib1g-dev liblzma-dev libfreetype6-dev libjpeg-dev libtheora-dev
-}
-
-GetSources() {
-    cd $root_dir
-    src_dir="scummvm-${version}"
-    src_archive="${src_dir}.tar.xz"
-    src_url="http://www.scummvm.org/frs/scummvm/${version}/${src_archive}"
-    wget $src_url -O $src_archive
-    tar xJf $src_archive
-    rm -rf $source_dir
-    mv $src_dir $source_dir
-}
-
-Build() {
-    cd $source_dir
-    ./configure --prefix=${build_dir}
-    make
-    make install
-}
-
-Package() {
-    cd $root_dir
-    dest_file=${runner_name}-${version}-${arch}.tar.gz
-    tar czf ${dest_file} ${runner_name}
-    mkdir -p $publish_dir
-    cp $dest_file $publish_dir
-}
-
-if [ $1 ]; then
-    $1
-else
-    InstallDeps
-    GetSources
-    Build
-    Package
-fi
+cd "scummvm-${RUNNER_VERSION}"
+./configure --prefix="$INSTALL_DIR" --enable-release --enable-fluidsynth
+make
+make install
