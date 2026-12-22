@@ -44,6 +44,33 @@ To delete the container image and view images list:
     docker rmi lutris-buildbot:trixie
     docker images
 
+Runners
+-------
+
+Runners are built for a Steam Linux Runtime, in the SDK container of that
+runtime, and Lutris runs them in the same runtime. Each runner has a recipe in
+runners/<runner>:
+
+    runner.env   the version to build, the runtime it targets (steamrt4, or
+                 steamrt3 for GTK 3 programs, which steamrt4 has no toolkit for),
+                 the executables Lutris launches, where upstream releases are
+                 announced and the packages needed to build
+    build.sh     fetches the sources and installs the runner in $INSTALL_DIR
+
+The libraries a runner needs that its runtime doesn't have are copied into the
+archive automatically.
+
+    tools/runner-status.py            what is up to date, what needs a build or an upload
+    tools/build-runner.sh mednafen    build, then check the result in the runtime
+    tools/install-runner.sh mednafen  install the build in the local Lutris to test it
+    tools/upload-runner.py mednafen   upload it and register it on lutris.net
+
+Builds only need docker, so they can run on any machine with a checkout of this
+repository; copy builds/runners/<runner> back to upload from one place.
+
+Runners that still have a build.sh but no runner.env are not converted yet,
+tools/runner-status.py lists them as "not migrated".
+
 Build artifacts
 ---------------
 
