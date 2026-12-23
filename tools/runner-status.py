@@ -20,7 +20,7 @@ BUILDS_DIR = os.path.join(ROOT_DIR, "builds", "runners")
 RECIPE_FILENAME = "runner.env"
 RECIPE_SETTINGS = ("RUNNER_VERSION", "RUNNER_RUNTIME", "RUNNER_UPSTREAM")
 METADATA_EXT = ".json"
-LUTRIS_VERSIONS_URL = "https://lutris.net/api/runtimes/versions?format=json"
+LUTRIS_RUNNERS_URL = "https://lutris.net/api/runners?format=json"
 GITHUB_API_URL = "https://api.github.com/repos"
 USER_AGENT = "lutris-buildbot"
 REQUEST_TIMEOUT = 30
@@ -45,6 +45,7 @@ class State(Enum):
     RECIPE_OUTDATED = "new upstream release"
     NEEDS_BUILD = "needs build"
     NEEDS_UPLOAD = "needs upload"
+    NOT_DEFAULT = "uploaded, not the default"
     UP_TO_DATE = "up to date"
 
 
@@ -117,30 +118,54 @@ def get_built_metadata(runner, version, runtime):
 
 
 def get_published_versions():
-    """Return the default builds lutris.net delivers, per runner"""
+    """Return every build lutris.net has of each runner"""
+    published = {}
+    url = LUTRIS_RUNNERS_URL
     try:
-        return json.loads(fetch(LUTRIS_VERSIONS_URL))["runners"]
+        while url:
+            page = json.loads(fetch(url))
+            for runner in page["results"]:
+                published[runner["slug"]] = runner["versions"]
+            url = page.get("next")
     except (ValueError, KeyError, urllib.error.URLError) as ex:
         print(
-            f"Could not get the published runners from {LUTRIS_VERSIONS_URL}: {ex}",
+            f"Could not get the published runners from {LUTRIS_RUNNERS_URL}: {ex}",
             file=sys.stderr,
         )
-        return {}
+    return published
+
+
+def describe_published(published, recipe_build):
+    """The builds given to clients by default, and the build of the recipe once uploaded"""
+    shown = {
+        (build["version"], build.get("runtime", HOST_RUNTIME))
+        for build in published
+        if build.get("default")
+    }
+    if recipe_build in get_builds(published):
+        shown.add(recipe_build)
+    return (
+        ", ".join(f"{version} ({runtime})" for version, runtime in sorted(shown))
+        or NONE
+    )
+
+
+def get_builds(published):
+    return {
+        (build["version"], build.get("runtime", HOST_RUNTIME)) for build in published
+    }
+
+
+def is_default(published, recipe_build):
+    return any(
+        build.get("default")
+        and (build["version"], build.get("runtime", HOST_RUNTIME)) == recipe_build
+        for build in published
+    )
 
 
 def get_status(runner, published_versions):
     published = published_versions.get(runner, [])
-    published_text = (
-        ", ".join(
-            sorted(
-                {
-                    f"{build['version']} ({build.get('runtime', HOST_RUNTIME)})"
-                    for build in published
-                }
-            )
-        )
-        or NONE
-    )
     recipe = read_recipe(runner)
     if not recipe:
         return [
@@ -148,23 +173,23 @@ def get_status(runner, published_versions):
             NONE,
             NONE,
             NONE,
-            published_text,
+            describe_published(published, None),
             NONE,
             State.NOT_MIGRATED.value,
         ]
     version, runtime = recipe["RUNNER_VERSION"], recipe["RUNNER_RUNTIME"]
     upstream_version = get_upstream_version(recipe["RUNNER_UPSTREAM"])
     is_built = bool(get_built_metadata(runner, version, runtime))
-    is_published = any(
-        build["version"] == version and build.get("runtime", HOST_RUNTIME) == runtime
-        for build in published
-    )
+    recipe_build = (version, runtime)
+    is_published = recipe_build in get_builds(published)
     if upstream_version != UNKNOWN and version_key(upstream_version) > version_key(
         version
     ):
         state = State.RECIPE_OUTDATED
-    elif is_published:
+    elif is_published and is_default(published, recipe_build):
         state = State.UP_TO_DATE
+    elif is_published:
+        state = State.NOT_DEFAULT
     elif is_built:
         state = State.NEEDS_UPLOAD
     else:
@@ -174,7 +199,7 @@ def get_status(runner, published_versions):
         version,
         runtime,
         upstream_version,
-        published_text,
+        describe_published(published, recipe_build),
         "yes" if is_built else "no",
         state.value,
     ]
