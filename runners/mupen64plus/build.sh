@@ -1,18 +1,11 @@
-#!/bin/bash
+# The components are cloned side by side: each one finds the API headers of the core there
+components="core ui-console audio-sdl input-sdl rsp-hle video-rice video-glide64mk2"
+# Everything goes in one folder, like in the bundles of the Mupen64Plus project;
+# Lutris gives the core library, the plugins and the data files of that folder to the emulator.
+install_dirs="BINDIR= LIBDIR= PLUGINDIR= SHAREDIR= MANDIR=man APPSDIR=applications ICONSDIR=icons INCDIR=api LDCONFIG=true"
 
-set -e
-lib_path="../../lib/"
-
-source ${lib_path}path.sh
-source ${lib_path}util.sh
-
-runner_name=$(get_runner)
-arch="$(uname -m)"
-version="2.9"
-
-filename_ext="linux64-${version}"
-
-dest_file=${runner_name}-${version}-${arch}.tar.gz
-wget https://github.com/mupen64plus/mupen64plus-core/releases/download/${version}/mupen64plus-bundle-${filename_ext}.tar.gz -O $dest_file
-mkdir -p $publish_dir
-cp $dest_file $publish_dir
+for component in $components; do
+    git clone --depth 1 --branch "$RUNNER_VERSION" "https://github.com/mupen64plus/mupen64plus-${component}.git"
+    make -C "mupen64plus-${component}/projects/unix" all
+    make -C "mupen64plus-${component}/projects/unix" install $install_dirs DESTDIR="${INSTALL_DIR}/"
+done
