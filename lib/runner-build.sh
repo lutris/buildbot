@@ -46,6 +46,8 @@ bundled_libraries="${WORK_DIR}/bundled-libraries.txt"
 python3 "${root_dir}/lib/bundle_libs.py" "$INSTALL_DIR" "$RUNNER_LIB_DIR" "$platform_libraries" > "$bundled_libraries"
 
 echo "== Packaging"
+# Once the files are final: stripping and bundling libraries changes them
+python3 "${root_dir}/lib/runner_file_list.py" "$INSTALL_DIR"
 archive="$(runner_archive_name)"
 cd "$WORK_DIR"
 tar -cJf "$archive" "$RUNNER_NAME"
