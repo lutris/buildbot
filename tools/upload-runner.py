@@ -3,10 +3,11 @@
 lutris.net with the runtime it is made for. The new version is not a default
 one: make it the default from the website admin once it is tested.
 
-usage: tools/upload-runner.py [--dry-run] [--min-client-version 0.5.24] runner
+usage: tools/upload-runner.py [--dry-run] [--min-client-version 0.6.0] runner
 
-The archive comes from tools/build-runner.sh. awscli and s3cmd have to be
-configured for the storage, and ~/.lutris_token has to hold an API token."""
+The archive comes from tools/build-runner.sh. awscli has to be configured for
+the storage, in the profile LUTRIS_STORAGE_PROFILE names or the default one,
+and ~/.lutris_token has to hold an API token."""
 
 import argparse
 import json
@@ -26,6 +27,10 @@ STORAGE_ENDPOINT = "https://nyc3.digitaloceanspaces.com"
 STORAGE_BUCKET = "s3://lutris"
 STORAGE_PUBLIC_URL = "https://lutris.nyc3.cdn.digitaloceanspaces.com"
 STORAGE_RUNNERS_DIR = "runners"
+STORAGE_PUBLIC_ACL = "public-read"
+# The storage answers 403 for a file that doesn't exist
+STORAGE_MISSING_STATUSES = (403, 404)
+STORAGE_PROFILE_VARIABLE = "LUTRIS_STORAGE_PROFILE"
 USER_AGENT = "lutris-buildbot"
 REQUEST_TIMEOUT = 60
 HOST_RUNTIME = "host"
@@ -71,26 +76,29 @@ def is_registered(build, versions):
     )
 
 
-def is_stored(storage_path):
-    result = subprocess.run(
-        ["s3cmd", "ls", storage_path], capture_output=True, text=True, check=True
+def is_stored(url):
+    """Published archives are public, so this needs no credentials"""
+    request = urllib.request.Request(
+        url, method="HEAD", headers={"User-Agent": USER_AGENT}
     )
-    return storage_path in result.stdout.split()
+    try:
+        with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT):
+            return True
+    except urllib.error.HTTPError as ex:
+        if ex.code in STORAGE_MISSING_STATUSES:
+            return False
+        raise
 
 
 def store(archive_path, storage_path):
+    command = ["aws", "s3", f"--endpoint-url={STORAGE_ENDPOINT}"]
+    profile = os.environ.get(STORAGE_PROFILE_VARIABLE)
+    if profile:
+        command.append(f"--profile={profile}")
     subprocess.run(
-        [
-            "aws",
-            "s3",
-            f"--endpoint-url={STORAGE_ENDPOINT}",
-            "cp",
-            archive_path,
-            storage_path,
-        ],
+        [*command, "cp", f"--acl={STORAGE_PUBLIC_ACL}", archive_path, storage_path],
         check=True,
     )
-    subprocess.run(["s3cmd", "setacl", storage_path, "--acl-public"], check=True)
 
 
 def register(build, url, min_client_version):
@@ -150,7 +158,7 @@ def main():
     if not os.path.isfile(TOKEN_PATH):
         raise SystemExit(f"{TOKEN_PATH} is missing, can't register the build")
     # Published archives are never replaced: clients may be downloading them
-    if is_stored(storage_path):
+    if is_stored(url):
         raise SystemExit(f"{storage_path} already exists, refusing to overwrite it")
     log(f"Uploading {filename} to {storage_path}")
     store(os.path.join(build_dir, filename), storage_path)
