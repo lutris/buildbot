@@ -3,7 +3,7 @@
 lutris.net with the runtime it is made for. The new version is not a default
 one: make it the default from the website admin once it is tested.
 
-usage: tools/upload-runner.py [--dry-run] [--min-client-version 0.6.0] runner
+usage: tools/upload-runner.py [--dry-run] [--replace] [--min-client-version 0.6.0] runner
 
 The archive comes from tools/build-runner.sh. awscli has to be configured for
 the storage, in the profile LUTRIS_STORAGE_PROFILE names or the default one,
@@ -137,6 +137,12 @@ def main():
     parser.add_argument(
         "--min-client-version", help="first Lutris version the build is delivered to"
     )
+    parser.add_argument(
+        "--replace",
+        action="store_true",
+        help="replace the archive of a build that is already registered; "
+        "only for builds no released Lutris is given yet",
+    )
     args = parser.parse_args()
 
     build_dir, build = find_build(args.runner)
@@ -146,11 +152,22 @@ def main():
     url = f"{STORAGE_PUBLIC_URL}/{storage_dir}/{filename}"
     description = f"{build['runner']} {build['version']} ({build['runtime']}, {build['architecture']})"
 
+    archive_path = os.path.join(build_dir, filename)
     if is_registered(build, get_registered_versions(build["runner"])):
-        log(f"{description} is already registered on {LUTRIS_URL}, nothing to do")
+        if not args.replace:
+            log(f"{description} is already registered on {LUTRIS_URL}, nothing to do")
+        elif args.dry_run:
+            log(f"Would replace {storage_path} with {archive_path}")
+        else:
+            log(f"Replacing {storage_path} with {filename}")
+            store(archive_path, storage_path)
         return
+    if args.replace:
+        raise SystemExit(
+            f"{description} is not registered, there is nothing to replace"
+        )
     if args.dry_run:
-        log(f"Would upload {os.path.join(build_dir, filename)} to {storage_path}")
+        log(f"Would upload {archive_path} to {storage_path}")
         log(f"Would register {description} on {LUTRIS_URL} with {url}")
         if args.min_client_version:
             log(f"Would deliver it to Lutris {args.min_client_version} and later")
@@ -161,7 +178,7 @@ def main():
     if is_stored(url):
         raise SystemExit(f"{storage_path} already exists, refusing to overwrite it")
     log(f"Uploading {filename} to {storage_path}")
-    store(os.path.join(build_dir, filename), storage_path)
+    store(archive_path, storage_path)
     register(build, url, args.min_client_version)
 
 
