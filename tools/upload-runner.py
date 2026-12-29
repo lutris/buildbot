@@ -19,30 +19,28 @@ import urllib.parse
 import urllib.request
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-BUILDS_DIR = os.path.join(ROOT_DIR, "builds", "runners")
+sys.path.insert(0, os.path.join(ROOT_DIR, "lib"))
+
+from common import (
+    BUILDS_DIR,
+    LUTRIS_URL,
+    REQUEST_TIMEOUT,
+    TOKEN_PATH,
+    USER_AGENT,
+    log,
+    read_token,
+)
+from storage import get_public_url, get_storage_path, is_stored, store
+
+RUNNER_BUILDS_DIR = os.path.join(BUILDS_DIR, "runners")
 METADATA_EXT = ".json"
-TOKEN_PATH = os.path.expanduser("~/.lutris_token")
-LUTRIS_URL = "https://lutris.net"
-STORAGE_ENDPOINT = "https://nyc3.digitaloceanspaces.com"
-STORAGE_BUCKET = "s3://lutris"
-STORAGE_PUBLIC_URL = "https://lutris.nyc3.cdn.digitaloceanspaces.com"
 STORAGE_RUNNERS_DIR = "runners"
-STORAGE_PUBLIC_ACL = "public-read"
-# The storage answers 403 for a file that doesn't exist
-STORAGE_MISSING_STATUSES = (403, 404)
-STORAGE_PROFILE_VARIABLE = "LUTRIS_STORAGE_PROFILE"
-USER_AGENT = "lutris-buildbot"
-REQUEST_TIMEOUT = 60
 HOST_RUNTIME = "host"
-
-
-def log(message):
-    print(message, flush=True)
 
 
 def find_build(runner):
     """Return the folder and the description of the most recent build of a runner"""
-    build_dir = os.path.join(BUILDS_DIR, runner)
+    build_dir = os.path.join(RUNNER_BUILDS_DIR, runner)
     builds = []
     if os.path.isdir(build_dir):
         for filename in os.listdir(build_dir):
@@ -76,34 +74,8 @@ def is_registered(build, versions):
     )
 
 
-def is_stored(url):
-    """Published archives are public, so this needs no credentials"""
-    request = urllib.request.Request(
-        url, method="HEAD", headers={"User-Agent": USER_AGENT}
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT):
-            return True
-    except urllib.error.HTTPError as ex:
-        if ex.code in STORAGE_MISSING_STATUSES:
-            return False
-        raise
-
-
-def store(archive_path, storage_path):
-    command = ["aws", "s3", f"--endpoint-url={STORAGE_ENDPOINT}"]
-    profile = os.environ.get(STORAGE_PROFILE_VARIABLE)
-    if profile:
-        command.append(f"--profile={profile}")
-    subprocess.run(
-        [*command, "cp", f"--acl={STORAGE_PUBLIC_ACL}", archive_path, storage_path],
-        check=True,
-    )
-
-
 def register(build, url, min_client_version):
-    with open(TOKEN_PATH, encoding="utf-8") as token_file:
-        token = token_file.read().strip()
+    token = read_token()
     fields = {
         "version": build["version"],
         "architecture": build["architecture"],
@@ -148,8 +120,8 @@ def main():
     build_dir, build = find_build(args.runner)
     filename = build["filename"]
     storage_dir = f"{STORAGE_RUNNERS_DIR}/{build['runner']}"
-    storage_path = f"{STORAGE_BUCKET}/{storage_dir}/{filename}"
-    url = f"{STORAGE_PUBLIC_URL}/{storage_dir}/{filename}"
+    storage_path = get_storage_path(storage_dir, filename)
+    url = get_public_url(storage_dir, filename)
     description = f"{build['runner']} {build['version']} ({build['runtime']}, {build['architecture']})"
 
     archive_path = os.path.join(build_dir, filename)
