@@ -29,7 +29,7 @@ if [ ! -f "$archive" ]; then
 fi
 
 runner_dir="${LUTRIS_RUNNER_DIR:-${HOME}/.local/share/lutris/runners}"
-version_dir="${runner_dir}/${runner}/${RUNNER_VERSION}-$(runner_arch)"
+version_dir="${runner_dir}/${RUNNER_FOLDER}/${RUNNER_VERSION}-$(runner_arch)"
 if [ -e "$version_dir" ]; then
     echo "${version_dir} already exists, delete it first to install the build again" >&2
     exit 1

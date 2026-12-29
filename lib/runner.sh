@@ -32,6 +32,8 @@ function load_runner {
         return 1
     fi
     RUNNER_BUILD_DEPS=""
+    # The folder Lutris keeps the runner in, when it isn't named like the runner
+    RUNNER_FOLDER=$runner
     source "$recipe"
     for setting in RUNNER_VERSION RUNNER_RUNTIME RUNNER_EXECUTABLES RUNNER_UPSTREAM; do
         if [ -z "${!setting}" ]; then
