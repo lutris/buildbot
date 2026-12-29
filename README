@@ -74,6 +74,42 @@ repository; copy builds/runners/<runner> back to upload from one place.
 Runners that still have a build.sh but no runner.env are not converted yet,
 tools/runner-status.py lists them as "not migrated".
 
+Runtime components
+------------------
+
+The tools and DLLs Lutris downloads to its runtime folder (DXVK, VKD3D,
+DXVK-NVAPI, the D3D extras, winetricks, gogdl) are not built here: they are
+what their projects release, repackaged in an archive Lutris can use. Each
+component has a recipe in runtime/<component>:
+
+    component.env  where upstream releases are announced, where the archive is
+                   published (a release of a GitHub repository of Lutris, or
+                   the Lutris storage), the files the archive has to contain
+                   and, when there is one archive per architecture, the
+                   architectures
+    package.sh     fetches the upstream release named $COMPONENT_TAG
+                   ($COMPONENT_VERSION is the same without its "v") and puts
+                   the files of the component in $PACKAGE_DIR, for
+                   $COMPONENT_ARCH; files kept next to the recipe are in
+                   $RECIPE_DIR
+
+    tools/component-status.py                    what is up to date, what has a new upstream release
+    tools/update-components.py --dry-run         show what an update would do
+    tools/update-components.py --package-only    make the archives in builds/components to look at them
+    tools/update-components.py                   package, publish and point lutris.net at the new versions
+    tools/update-components.py dxvk              the same for one component
+
+Publishing asks for confirmation for each component, --yes skips the question.
+lutris.net has no staging for components: every client is given the new version
+as soon as the update is done. To go back to a version, or to publish another
+one than the latest:
+
+    tools/update-components.py --version v2.6.2 dxvk
+
+A component has to exist as a runtime on lutris.net before it can be updated,
+create it in the admin. The other folders of runtime/ are what is left of the
+legacy Lutris runtime.
+
 Build artifacts
 ---------------
 
