@@ -55,7 +55,8 @@ runners/<runner>:
                  steamrt3 for GTK 3 programs, which steamrt4 has no toolkit for),
                  the executables Lutris launches, where upstream releases are
                  announced and the packages needed to build
-    build.sh     fetches the sources and installs the runner in $INSTALL_DIR
+    build.sh     fetches the sources and installs the runner in $INSTALL_DIR;
+                 files kept next to the recipe are in $RECIPE_DIR
 
 The libraries a runner needs that its runtime doesn't have are copied into the
 archive automatically.

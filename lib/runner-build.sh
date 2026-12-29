@@ -19,6 +19,8 @@ load_runner "$runner"
 export RUNNER_NAME RUNNER_VERSION
 export WORK_DIR="${RUNNER_WORK_DIR}"
 export INSTALL_DIR="${RUNNER_WORK_DIR}/${RUNNER_NAME}"
+# Where the recipe keeps the files it adds to the runner
+export RECIPE_DIR="${root_dir}/runners/${runner}"
 export MAKEFLAGS="-j$(nproc)"
 
 echo "== Building ${RUNNER_NAME} ${RUNNER_VERSION} for ${RUNNER_RUNTIME} ($(runner_arch))"
