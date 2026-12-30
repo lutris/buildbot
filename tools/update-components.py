@@ -8,10 +8,10 @@ usage: tools/update-components.py [--dry-run] [--package-only] [--yes]
 
 Without a component, all of them are checked; the ones lutris.net already
 delivers the latest version of are left alone. Archives go where the recipe
-says: to a release of a GitHub repository, which needs gh to be logged in with
-push access, or to the Lutris storage, which needs awscli to be configured (in
-the profile LUTRIS_STORAGE_PROFILE names or the default one). ~/.lutris_token
-has to hold an API token of an admin of lutris.net."""
+says: to a release of a GitHub repository, which needs gh to be logged in and
+git to have push access over SSH, or to the Lutris storage, which needs awscli
+to be configured (in the profile LUTRIS_STORAGE_PROFILE names or the default
+one). ~/.lutris_token has to hold an API token of an admin of lutris.net."""
 
 import argparse
 import json
@@ -27,8 +27,9 @@ import urllib.request
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT_DIR, "lib"))
 
-from common import LUTRIS_URL, REQUEST_TIMEOUT, USER_AGENT, log, read_token
+from common import BUILDS_DIR, LUTRIS_URL, REQUEST_TIMEOUT, USER_AGENT, log, read_token
 from components import (
+    GITHUB_URL,
     PACKAGE_SCRIPT,
     RUNTIMES_URL,
     Destination,
@@ -47,7 +48,9 @@ LOG_EXT = ".log"
 PARTIAL_EXT = ".part"
 SOURCE_DIR = "src"
 TAG_REF_PREFIX = "refs/tags/"
-TAG_OBJECT = "tag"
+BRANCH_REF_PREFIX = "refs/heads/"
+GITHUB_SSH_URL = "git@github.com"
+GIT_CACHE_DIR = os.path.join(BUILDS_DIR, "cache", "git")
 CONFIRM_ANSWER = "y"
 
 
@@ -145,51 +148,55 @@ def has_tag(repository, tag):
     ).returncode
 
 
-def get_tagged_commit(repository, tag):
-    """Return the commit a tag is on; annotated tags point at it indirectly"""
-    target = json.loads(gh("api", f"repos/{repository}/git/ref/tags/{tag}").stdout)[
-        "object"
-    ]
-    while target["type"] == TAG_OBJECT:
-        target = json.loads(
-            gh("api", f"repos/{repository}/git/tags/{target['sha']}").stdout
-        )["object"]
-    return target["sha"]
+def git(repository_dir, *args):
+    return subprocess.run(
+        ["git", "-C", repository_dir, *args], capture_output=True, text=True, check=True
+    )
+
+
+def get_default_branch(repository):
+    return json.loads(gh("api", f"repos/{repository}").stdout)["default_branch"]
 
 
 def create_tag(component, tag):
     """Give the repository the tag of the upstream release, like the other
-    releases of the fork have"""
+    releases of the fork have. This goes through git: the GitHub API refuses
+    tags that bring changes to workflows unless gh has the workflow scope."""
     repository = component.location
     upstream_repository = get_github_repo(component.upstream)
     if not upstream_repository or upstream_repository == repository:
         raise UpdateError(f"{repository} has no tag {tag}")
-    branch = json.loads(gh("api", f"repos/{repository}").stdout)["default_branch"]
+    upstream_url = f"{GITHUB_URL}/{upstream_repository}.git"
+    push_url = f"{GITHUB_SSH_URL}:{repository}.git"
+    clone_dir = os.path.join(GIT_CACHE_DIR, component.name)
+    if not os.path.isdir(clone_dir):
+        os.makedirs(clone_dir)
+        git(clone_dir, "init", "--bare")
+    tag_ref = f"{TAG_REF_PREFIX}{tag}"
+    upstream_branch = f"{BRANCH_REF_PREFIX}{get_default_branch(upstream_repository)}"
+    log(f"Fetching {tag} from {upstream_repository}")
+    git(
+        clone_dir,
+        "fetch",
+        "--no-tags",
+        "--force",
+        upstream_url,
+        f"{tag_ref}:{tag_ref}",
+        f"{upstream_branch}:{upstream_branch}",
+    )
     log(f"Syncing {repository} with {upstream_repository}")
-    sync = gh(
-        "api",
-        "--method",
-        "POST",
-        f"repos/{repository}/merge-upstream",
-        "-f",
-        f"branch={branch}",
-        check=False,
-    )
-    if sync.returncode:
-        # The tag can still be created when GitHub has the commits of upstream
-        log(f"Could not sync {branch}: {sync.stderr.strip()}")
-    commit = get_tagged_commit(upstream_repository, tag)
+    try:
+        git(
+            clone_dir,
+            "push",
+            push_url,
+            f"{upstream_branch}:{BRANCH_REF_PREFIX}{get_default_branch(repository)}",
+        )
+    except subprocess.CalledProcessError as ex:
+        # The release only needs the tag
+        log(f"Could not sync the default branch: {ex.stderr.strip()}")
     log(f"Creating the tag {tag} in {repository}")
-    gh(
-        "api",
-        "--method",
-        "POST",
-        f"repos/{repository}/git/refs",
-        "-f",
-        f"ref={TAG_REF_PREFIX}{tag}",
-        "-f",
-        f"sha={commit}",
-    )
+    git(clone_dir, "push", push_url, tag_ref)
 
 
 def release(component, tag, archive_path):
