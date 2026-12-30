@@ -71,6 +71,14 @@ archive automatically.
 Builds only need docker, so they can run on any machine with a checkout of this
 repository; copy builds/runners/<runner> back to upload from one place.
 
+The libretro runner is RetroArch, built like any other runner, and its cores,
+which lutris.net lists as versions of the runner named after the core. The
+cores are not built here: libretro releases a set of them with each version of
+RetroArch, and they run in the runtime as they are.
+
+    tools/package-libretro-cores.sh           make an archive of each core of that release
+    tools/upload-runner.py libretro --cores   upload them all; name cores to upload only those
+
 Runners that still have a build.sh but no runner.env are not converted yet,
 tools/runner-status.py lists them as "not migrated".
 

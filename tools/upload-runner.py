@@ -4,8 +4,13 @@ lutris.net with the runtime it is made for. The new version is not a default
 one: make it the default from the website admin once it is tested.
 
 usage: tools/upload-runner.py [--dry-run] [--replace] [--min-client-version 0.6.0] runner
+       tools/upload-runner.py [...] libretro --cores [core ...]
 
-The archive comes from tools/build-runner.sh. awscli has to be configured for
+The archive comes from tools/build-runner.sh. The cores of libretro, which
+lutris.net lists as versions of the runner, come from
+tools/package-libretro-cores.sh; without a core name, all of them are uploaded.
+A build for newer clients takes the place of the builds of the same version
+they were given until then. awscli has to be configured for
 the storage, in the profile LUTRIS_STORAGE_PROFILE names or the default one,
 and ~/.lutris_token has to hold an API token."""
 
@@ -35,25 +40,49 @@ from storage import get_public_url, get_storage_path, is_stored, store
 RUNNER_BUILDS_DIR = os.path.join(BUILDS_DIR, "runners")
 METADATA_EXT = ".json"
 STORAGE_RUNNERS_DIR = "runners"
+CORES_DIR = "cores"
 HOST_RUNTIME = "host"
 
 
-def find_build(runner):
-    """Return the folder and the description of the most recent build of a runner"""
-    build_dir = os.path.join(RUNNER_BUILDS_DIR, runner)
+def read_builds(build_dir):
+    """Return the descriptions of the builds in a folder"""
     builds = []
     if os.path.isdir(build_dir):
-        for filename in os.listdir(build_dir):
+        for filename in sorted(os.listdir(build_dir)):
             if filename.endswith(METADATA_EXT):
                 with open(
                     os.path.join(build_dir, filename), encoding="utf-8"
                 ) as metadata_file:
                     builds.append(json.load(metadata_file))
+    return builds
+
+
+def find_build(runner):
+    """Return the folder and the description of the most recent build of a runner"""
+    build_dir = os.path.join(RUNNER_BUILDS_DIR, runner)
+    builds = read_builds(build_dir)
     if not builds:
         raise SystemExit(
             f"No build of {runner} in {build_dir}, run tools/build-runner.sh {runner} first"
         )
     return build_dir, max(builds, key=lambda build: build["built_at"])
+
+
+def find_cores(runner, cores):
+    """Return the folder of the packaged cores of a runner and the descriptions
+    of the given ones, or of all of them"""
+    build_dir = os.path.join(RUNNER_BUILDS_DIR, runner, CORES_DIR)
+    builds = read_builds(build_dir)
+    if not builds:
+        raise SystemExit(
+            f"No cores of {runner} in {build_dir}, run tools/package-{runner}-cores.sh first"
+        )
+    if not cores:
+        return build_dir, builds
+    missing = sorted(set(cores) - {build["version"] for build in builds})
+    if missing:
+        raise SystemExit(f"No such cores in {build_dir}: {', '.join(missing)}")
+    return build_dir, [build for build in builds if build["version"] in cores]
 
 
 def get_registered_versions(runner):
@@ -98,26 +127,7 @@ def register(build, url, min_client_version):
         ) from ex
 
 
-def main():
-    parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
-    )
-    parser.add_argument("runner")
-    parser.add_argument(
-        "--dry-run", action="store_true", help="only show what would be done"
-    )
-    parser.add_argument(
-        "--min-client-version", help="first Lutris version the build is delivered to"
-    )
-    parser.add_argument(
-        "--replace",
-        action="store_true",
-        help="replace the archive of a build that is already registered; "
-        "only for builds no released Lutris is given yet",
-    )
-    args = parser.parse_args()
-
-    build_dir, build = find_build(args.runner)
+def upload(build_dir, build, registered_versions, args):
     filename = build["filename"]
     storage_dir = f"{STORAGE_RUNNERS_DIR}/{build['runner']}"
     storage_path = get_storage_path(storage_dir, filename)
@@ -125,7 +135,7 @@ def main():
     description = f"{build['runner']} {build['version']} ({build['runtime']}, {build['architecture']})"
 
     archive_path = os.path.join(build_dir, filename)
-    if is_registered(build, get_registered_versions(build["runner"])):
+    if is_registered(build, registered_versions):
         if not args.replace:
             log(f"{description} is already registered on {LUTRIS_URL}, nothing to do")
         elif args.dry_run:
@@ -152,6 +162,42 @@ def main():
     log(f"Uploading {filename} to {storage_path}")
     store(archive_path, storage_path)
     register(build, url, args.min_client_version)
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("runner")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="only show what would be done"
+    )
+    parser.add_argument(
+        "--min-client-version", help="first Lutris version the build is delivered to"
+    )
+    parser.add_argument(
+        "--replace",
+        action="store_true",
+        help="replace the archive of a build that is already registered; "
+        "only for builds no released Lutris is given yet",
+    )
+    parser.add_argument(
+        "--cores",
+        nargs="*",
+        metavar="core",
+        help="upload the packaged cores of the runner and not the runner itself: "
+        "the given ones, or all of them",
+    )
+    args = parser.parse_args()
+
+    if args.cores is None:
+        build_dir, build = find_build(args.runner)
+        builds = [build]
+    else:
+        build_dir, builds = find_cores(args.runner, args.cores)
+    registered_versions = get_registered_versions(args.runner)
+    for build in builds:
+        upload(build_dir, build, registered_versions, args)
 
 
 if __name__ == "__main__":

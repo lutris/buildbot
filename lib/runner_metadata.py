@@ -78,7 +78,7 @@ def main():
     write.add_argument("--runtime", required=True)
     write.add_argument("--upstream", required=True)
     write.add_argument("--bundled-libraries", required=True)
-    write.add_argument("executables", nargs="+")
+    write.add_argument("executables", nargs="*")
     write.set_defaults(function=write_metadata)
     get = commands.add_parser("get")
     get.add_argument("metadata")
