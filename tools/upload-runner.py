@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """Uploads the build of a runner to the Lutris storage and registers it on
 lutris.net with the runtime it is made for. The new version is not a default
-one: make it the default from the website admin once it is tested.
+one: once it is tested, run the tool again with --default.
 
 usage: tools/upload-runner.py [--dry-run] [--replace] [--min-client-version 0.6.0] runner
+       tools/upload-runner.py [--dry-run] --default runner
        tools/upload-runner.py [...] libretro --cores [core ...]
 
 The archive comes from tools/build-runner.sh. The cores of libretro, which
 lutris.net lists as versions of the runner, come from
 tools/package-libretro-cores.sh; without a core name, all of them are uploaded.
 A build for newer clients takes the place of the builds of the same version
-they were given until then. awscli has to be configured for
+they were given until then. Likewise, a default build for newer clients leaves
+older clients the default they had. awscli has to be configured for
 the storage, in the profile LUTRIS_STORAGE_PROFILE names or the default one,
 and ~/.lutris_token has to hold an API token."""
 
@@ -42,6 +44,9 @@ METADATA_EXT = ".json"
 STORAGE_RUNNERS_DIR = "runners"
 CORES_DIR = "cores"
 HOST_RUNTIME = "host"
+VERSIONS_ENDPOINT = "versions"
+DEFAULT_ENDPOINT = "default"
+ERROR_EXCERPT_LENGTH = 200
 
 
 def read_builds(build_dir):
@@ -103,28 +108,67 @@ def is_registered(build, versions):
     )
 
 
-def register(build, url, min_client_version):
-    token = read_token()
-    fields = {
+def get_build_fields(build):
+    """Return what tells a build from the others of its runner on lutris.net"""
+    return {
         "version": build["version"],
         "architecture": build["architecture"],
         "runtime": build["runtime"],
-        "url": url,
     }
-    if min_client_version:
-        fields["min_client_version"] = min_client_version
+
+
+def describe(build):
+    return f"{build['runner']} {build['version']} ({build['runtime']}, {build['architecture']})"
+
+
+def post(build, endpoint, fields):
+    """Send the fields to an endpoint of the runner of a build, return the status"""
     request = urllib.request.Request(
-        f"{LUTRIS_URL}/api/runners/{build['runner']}/versions",
+        f"{LUTRIS_URL}/api/runners/{build['runner']}/{endpoint}",
         data=urllib.parse.urlencode(fields).encode(),
-        headers={"Authorization": f"Token {token}", "User-Agent": USER_AGENT},
+        headers={"Authorization": f"Token {read_token()}", "User-Agent": USER_AGENT},
     )
     try:
         with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT) as response:
-            log(f"Registered on {LUTRIS_URL}: HTTP {response.status}")
+            return response.status
     except urllib.error.HTTPError as ex:
         raise SystemExit(
-            f"{LUTRIS_URL} refused the version: HTTP {ex.code} {ex.read().decode()[:200]}"
+            f"{LUTRIS_URL} refused {describe(build)}: "
+            f"HTTP {ex.code} {ex.read().decode()[:ERROR_EXCERPT_LENGTH]}"
         ) from ex
+
+
+def register(build, url, min_client_version):
+    fields = {**get_build_fields(build), "url": url}
+    if min_client_version:
+        fields["min_client_version"] = min_client_version
+    status = post(build, VERSIONS_ENDPOINT, fields)
+    log(f"Registered on {LUTRIS_URL}: HTTP {status}")
+
+
+def is_default(build, versions):
+    fields = get_build_fields(build)
+    return any(
+        version.get("default")
+        and {**version, "runtime": version.get("runtime", HOST_RUNTIME)}.items()
+        >= fields.items()
+        for version in versions
+    )
+
+
+def make_default(build, registered_versions, dry_run):
+    description = describe(build)
+    if not is_registered(build, registered_versions):
+        raise SystemExit(
+            f"{description} is not registered on {LUTRIS_URL}, upload it first"
+        )
+    if is_default(build, registered_versions):
+        log(f"{description} is already the default, nothing to do")
+    elif dry_run:
+        log(f"Would make {description} the default on {LUTRIS_URL}")
+    else:
+        status = post(build, DEFAULT_ENDPOINT, get_build_fields(build))
+        log(f"{description} is now the default on {LUTRIS_URL}: HTTP {status}")
 
 
 def upload(build_dir, build, registered_versions, args):
@@ -132,7 +176,7 @@ def upload(build_dir, build, registered_versions, args):
     storage_dir = f"{STORAGE_RUNNERS_DIR}/{build['runner']}"
     storage_path = get_storage_path(storage_dir, filename)
     url = get_public_url(storage_dir, filename)
-    description = f"{build['runner']} {build['version']} ({build['runtime']}, {build['architecture']})"
+    description = describe(build)
 
     archive_path = os.path.join(build_dir, filename)
     if is_registered(build, registered_versions):
@@ -182,6 +226,12 @@ def main():
         "only for builds no released Lutris is given yet",
     )
     parser.add_argument(
+        "--default",
+        action="store_true",
+        help="make the build, which is already registered, the default one for "
+        "the clients it is delivered to",
+    )
+    parser.add_argument(
         "--cores",
         nargs="*",
         metavar="core",
@@ -189,6 +239,10 @@ def main():
         "the given ones, or all of them",
     )
     args = parser.parse_args()
+    if args.default and (
+        args.cores is not None or args.replace or args.min_client_version
+    ):
+        parser.error("--default only goes with --dry-run")
 
     if args.cores is None:
         build_dir, build = find_build(args.runner)
@@ -197,7 +251,10 @@ def main():
         build_dir, builds = find_cores(args.runner, args.cores)
     registered_versions = get_registered_versions(args.runner)
     for build in builds:
-        upload(build_dir, build, registered_versions, args)
+        if args.default:
+            make_default(build, registered_versions, args.dry_run)
+        else:
+            upload(build_dir, build, registered_versions, args)
 
 
 if __name__ == "__main__":

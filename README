@@ -67,6 +67,7 @@ archive automatically.
     tools/build-runner.sh mednafen    build, then check the result in the runtime
     tools/install-runner.sh mednafen  install the build in the local Lutris to test it
     tools/upload-runner.py mednafen   upload it and register it on lutris.net
+    tools/upload-runner.py --default mednafen   once tested, make it the default
 
 Builds only need docker, so they can run on any machine with a checkout of this
 repository; copy builds/runners/<runner> back to upload from one place.
